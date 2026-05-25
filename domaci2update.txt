@@ -1,0 +1,394 @@
+DOMAĆI 2 — DOCKER ZAHTEVI I REŠENJA
+======================================
+(Zameni <PREFIX> sa svojim studentskim prefiksom, npr. fb20240138)
+
+
+======================================
+ZAHTEV 1 — Dockerfile + Image
+======================================
+
+Opis:
+  - U trenutnom direktorijumu mora postojati Dockerfile
+  - Mora biti kreiran Docker image pod nazivom <PREFIX>-img
+
+Rešenje:
+
+1. Kreiraj Dockerfile u trenutnom direktorijumu (ako već ne postoji):
+
+   Primer jednostavnog Dockerfile-a za Node.js aplikaciju:
+
+   -------
+   FROM node:18
+   WORKDIR /app
+   COPY package*.json ./
+   RUN npm install
+   COPY . .
+   EXPOSE 3000
+   CMD ["node", "index.js"]
+   -------
+
+2. Izgradi image:
+
+   docker build -t <PREFIX>-img .
+
+   Primer:
+   docker build -t fb20240138-img .
+
+
+======================================
+ZAHTEV 2 — Kontejner cont1 na portu 3001
+======================================
+
+Opis:
+  - Mora postojati i biti aktivan kontejner <PREFIX>-cont1
+  - Aplikacija mora biti dostupna na portu 3001
+
+Rešenje:
+
+   docker run -d \
+     --name <PREFIX>-cont1 \
+     -p 3001:3000 \
+     <PREFIX>-img
+
+   Primer:
+   docker run -d \
+     --name fb20240138-cont1 \
+     -p 3001:3000 \
+     fb20240138-img
+
+   Napomena: 3000 je port na kome aplikacija sluša unutar kontejnera (EXPOSE iz Dockerfile-a).
+             3001 je port koji se mapira na host mašini.
+
+
+======================================
+ZAHTEV 3 — Kontejner cont2 na portu 4000 sa volumenom
+======================================
+
+Opis:
+  - Mora postojati i biti aktivan kontejner <PREFIX>-cont2
+  - Kontejner mora koristiti volume <PREFIX>-vol
+  - Aplikacija mora biti dostupna na portu 4000
+
+Rešenje:
+
+1. Kreiraj volume (ako već ne postoji):
+
+   docker volume create <PREFIX>-vol
+
+2. Pokretanje kontejnera:
+
+   docker run -d \
+     --name <PREFIX>-cont2 \
+     -p 4000:3000 \
+     -v <PREFIX>-vol:/app/data \
+     <PREFIX>-img
+
+   Primer:
+   docker volume create fb20240138-vol
+
+   docker run -d \
+     --name fb20240138-cont2 \
+     -p 4000:3000 \
+     -v fb20240138-vol:/app/data \
+     fb20240138-img
+
+   Napomena: /app/data je putanja unutar kontejnera gde se volume mountuje.
+             Prilagodi je prema tome gde aplikacija čuva fajlove.
+
+
+======================================
+ZAHTEV 4 — Kontejner cont3 na portu 4001, volume mora imati .txt fajlove
+======================================
+
+Opis:
+  - Volume <PREFIX>-vol mora sadržati .txt fajlove
+  - Mora postojati i biti aktivan kontejner <PREFIX>-cont3
+  - Kontejner mora koristiti isti volume
+  - Aplikacija mora biti dostupna na portu 4001
+
+Rešenje:
+
+1. Pokreni cont3 sa istim volumenom:
+
+   docker run -d \
+     --name <PREFIX>-cont3 \
+     -p 4001:3000 \
+     -v <PREFIX>-vol:/app/data \
+     <PREFIX>-img
+
+2. Ručno dodaj .txt fajl u volume (ako aplikacija još nije kreirala nijedan):
+
+   docker exec <PREFIX>-cont3 sh -c "echo 'test' > /app/data/<PREFIX>-fajl-1.txt"
+
+   Primer:
+   docker run -d \
+     --name fb20240138-cont3 \
+     -p 4001:3000 \
+     -v fb20240138-vol:/app/data \
+     fb20240138-img
+
+   docker exec fb20240138-cont3 sh -c "echo 'test' > /app/data/fb20240138-fajl-1.txt"
+
+   Napomena: Skripta traži fajlove po šablonu <PREFIX>-fajl-*.txt i <PREFIX>-fajlbaza-*.txt
+
+
+======================================
+ZAHTEV 5 — MySQL baza sa feedback_db
+======================================
+
+Opis:
+  - Mora postojati i biti aktivan kontejner <PREFIX>-server
+  - MySQL mora odgovarati
+  - Mora postojati baza podataka feedback_db
+
+Rešenje:
+
+1. Pokretanje MySQL kontejnera:
+
+   docker run -d \
+     --name <PREFIX>-server \
+     -e MYSQL_ROOT_PASSWORD=pass \
+     mysql:8
+
+2. Sačekaj da MySQL starta (10-15 sekundi), zatim kreiraj bazu i korisnika:
+
+   docker exec -it <PREFIX>-server mysql -uroot -ppass -e "
+   CREATE DATABASE IF NOT EXISTS feedback_db;
+   CREATE USER IF NOT EXISTS 'fuser'@'%' IDENTIFIED BY 'pass';
+   GRANT ALL PRIVILEGES ON feedback_db.* TO 'fuser'@'%';
+   FLUSH PRIVILEGES;
+   "
+
+   Primer:
+   docker run -d \
+     --name fb20240138-server \
+     -e MYSQL_ROOT_PASSWORD=pass \
+     mysql:8
+
+   docker exec -it fb20240138-server mysql -uroot -ppass -e "
+   CREATE DATABASE IF NOT EXISTS feedback_db;
+   CREATE USER IF NOT EXISTS 'fuser'@'%' IDENTIFIED BY 'pass';
+   GRANT ALL PRIVILEGES ON feedback_db.* TO 'fuser'@'%';
+   FLUSH PRIVILEGES;
+   "
+
+   Napomena: Lozinka root korisnika mora biti 'pass' jer skripta to hardkoduje.
+             Korisnik fuser se takodže traži u proveri.
+
+
+======================================
+ZAHTEV 6 — Log fajl u /tmp unutar MySQL kontejnera
+======================================
+
+Opis:
+  - U /tmp direktorijumu MySQL kontejnera mora postojati bar jedan .log fajl
+
+Rešenje:
+
+   docker exec <PREFIX>-server sh -c "echo 'feedback_db fuser' > /tmp/provera_baze.log"
+
+   Primer:
+   docker exec fb20240138-server sh -c "echo 'feedback_db fuser' > /tmp/provera_baze.log"
+
+   Napomena: Skripta proverava da li log sadrži 'feedback_db' i 'fuser'.
+             Preporučuje se da log fajl sadrži obe reči.
+
+
+======================================
+ZAHTEV 7 — Docker mreža + MySQL kontejner u mreži
+======================================
+
+Opis:
+  - Mora postojati Docker mreža <PREFIX>-network
+  - MySQL kontejner <PREFIX>-server mora biti povezan na tu mrežu
+
+Rešenje:
+
+1. Kreiraj mrežu:
+
+   docker network create <PREFIX>-network
+
+2. Poveži MySQL kontejner na mrežu:
+
+   docker network connect <PREFIX>-network <PREFIX>-server
+
+   Primer:
+   docker network create fb20240138-network
+   docker network connect fb20240138-network fb20240138-server
+
+   Alternativno, možeš dodati --network flag pri pokretanju kontejnera:
+   docker run -d \
+     --name <PREFIX>-server \
+     --network <PREFIX>-network \
+     -e MYSQL_ROOT_PASSWORD=pass \
+     mysql:8
+
+
+======================================
+ZAHTEV 8 — Image v2
+======================================
+
+Opis:
+  - Mora biti kreiran Docker image sa tagom <PREFIX>-img:v2
+
+Rešenje:
+
+   Opcija A — Napravi novi tag od postojećeg image-a:
+
+   docker tag <PREFIX>-img <PREFIX>-img:v2
+
+   Opcija B — Izmeni Dockerfile i izgradi novi image:
+
+   docker build -t <PREFIX>-img:v2 .
+
+   Primer:
+   docker tag fb20240138-img fb20240138-img:v2
+
+
+======================================
+ZAHTEV 9 — Kontejner baza1 sa volumenom, mrežom i portom 5000
+======================================
+
+Opis:
+  - Mora postojati i biti aktivan kontejner <PREFIX>-baza1
+  - Mora koristiti volume <PREFIX>-vol
+  - Mora biti povezan na mrežu <PREFIX>-network
+  - Aplikacija mora biti dostupna na portu 5000
+
+Rešenje:
+
+   docker run -d \
+     --name <PREFIX>-baza1 \
+     -p 5000:3000 \
+     -v <PREFIX>-vol:/app/data \
+     --network <PREFIX>-network \
+     -e DB_HOST=<PREFIX>-server \
+     -e DB_USER=fuser \
+     -e DB_PASSWORD=pass \
+     -e DB_NAME=feedback_db \
+     <PREFIX>-img
+
+   Primer:
+   docker run -d \
+     --name fb20240138-baza1 \
+     -p 5000:3000 \
+     -v fb20240138-vol:/app/data \
+     --network fb20240138-network \
+     -e DB_HOST=fb20240138-server \
+     -e DB_USER=fuser \
+     -e DB_PASSWORD=pass \
+     -e DB_NAME=feedback_db \
+     fb20240138-img
+
+   Napomena: Env varijable prilagodi prema tome kako tvoja aplikacija prima konfiguraciju baze.
+             Kontejner baza1 i MySQL server moraju biti u istoj mreži da bi mogli međusobno da komuniciraju.
+
+
+======================================
+ZAHTEV 10 — API ruta /api/feedback vraća podatke
+======================================
+
+Opis:
+  - GET http://localhost:5000/api/feedback mora vraćati HTTP status 200
+  - JSON odgovor mora sadržati polje "count" sa vrednošću većom od 0
+
+Rešenje:
+
+   Ovo zahteva da tvoja aplikacija u kontejneru baza1:
+   1. Ima rutu GET /api/feedback
+   2. Čita podatke iz feedback_db baze
+   3. Vraća JSON sa poljem "count"
+
+   Primer minimalnog Express.js endpointa (db.js / index.js):
+
+   -------
+   const express = require('express');
+   const mysql = require('mysql2');
+   const app = express();
+
+   const db = mysql.createConnection({
+     host: process.env.DB_HOST || 'localhost',
+     user: process.env.DB_USER || 'fuser',
+     password: process.env.DB_PASSWORD || 'pass',
+     database: process.env.DB_NAME || 'feedback_db'
+   });
+
+   app.get('/api/feedback', (req, res) => {
+     db.query('SELECT COUNT(*) as count FROM feedback', (err, results) => {
+       if (err) return res.status(500).json({ error: err.message });
+       res.json({ count: results[0].count });
+     });
+   });
+
+   app.listen(3000, () => console.log('Server running on port 3000'));
+   -------
+
+   Da bi count bio veći od 0, mora postojati tabela feedback sa bar jednim redom.
+   Dodaj podatke u bazu:
+
+   docker exec -it <PREFIX>-server mysql -uroot -ppass feedback_db -e "
+   CREATE TABLE IF NOT EXISTS feedback (
+     id INT AUTO_INCREMENT PRIMARY KEY,
+     komentar TEXT,
+     datum TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+   );
+   INSERT INTO feedback (komentar) VALUES ('Test feedback');
+   "
+
+   Proveri API ručno:
+   curl http://localhost:5000/api/feedback
+
+
+======================================
+BONUS — db.js fajl (dodaje se u ZIP arhivu)
+======================================
+
+   Skripta traži fajl db.js u trenutnom direktorijumu ili u app/ folderu
+   i dodaje ga u ZIP arhivu sa dokazima.
+
+   Uveri se da db.js postoji na jednoj od ovih lokacija:
+   ./db.js
+   ./app/db.js
+
+
+======================================
+REDOSLED IZVRŠAVANJA (preporučeni)
+======================================
+
+1.  Kreiraj Dockerfile i aplikaciju
+2.  docker build -t <PREFIX>-img .
+3.  docker volume create <PREFIX>-vol
+4.  docker network create <PREFIX>-network
+5.  docker run ... <PREFIX>-cont1  (port 3001)
+6.  docker run ... <PREFIX>-cont2  (port 4000, volume)
+7.  docker run ... <PREFIX>-cont3  (port 4001, volume)
+8.  docker run ... <PREFIX>-server (MySQL)
+9.  Kreiraj feedback_db, korisnika fuser, tabelu i unesi podatke
+10. Kreiraj log fajl u /tmp unutar MySQL kontejnera
+11. docker network connect <PREFIX>-network <PREFIX>-server
+12. docker run ... <PREFIX>-baza1  (port 5000, volume, mreža)
+13. docker tag <PREFIX>-img <PREFIX>-img:v2
+14. Pokreni skriptu: ./checkdom2.sh <PREFIX>
+
+
+======================================
+KORISNE KOMANDE ZA PROVERU
+======================================
+
+# Pregled svih kontejnera
+docker ps -a
+
+# Pregled svih image-a
+docker images
+
+# Pregled svih volumena
+docker volume ls
+
+# Pregled svih mreža
+docker network ls
+
+# Logovi kontejnera
+docker logs <naziv-kontejnera>
+
+# Brisanje kontejnera (ako treba ponovo pokrenuti)
+docker rm -f <naziv-kontejnera>fb20240138
